@@ -1,0 +1,32 @@
+name: KICK
+options:
+  deploymentTarget:
+    iOS: '17.0'
+targets:
+  KICK:
+    type: application
+    platform: iOS
+    sources:
+      - path: KICK/KICK.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.privatepractice.kick
+        SWIFT_VERSION: '5.0'
+        TARGETED_DEVICE_FAMILY: '1'
+        CODE_SIGNING_ALLOWED: 'NO'
+    info:
+      path: KICK/Info.plist
+      properties:
+        CFBundleDisplayName: KICK
+        CFBundleShortVersionString: '1.8'
+        CFBundleVersion: '18'
+        UILaunchScreen: {}
+        NSCameraUsageDescription: Camera preview for private practice.
+        NSMicrophoneUsageDescription: Audio recording and voice commands.
+        NSSpeechRecognitionUsageDescription: Speech recognition for practice chat and voice commands.
+        NSPhotoLibraryAddUsageDescription: Save practice recordings to Photos.
+        NSPhotoLibraryUsageDescription: Access recordings in Photos.
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
