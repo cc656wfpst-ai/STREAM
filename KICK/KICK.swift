@@ -86,7 +86,13 @@ struct ContentView: View {
  private var phrases: [String] { phraseBank.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty } }
 
  @State private var microphone = true
- @State private var interval = 2.4
+ @AppStorage("chatInterval") private var interval = 2.4
+ @AppStorage("responseLength") private var responseLength = "Short"
+ @AppStorage("memoryDepth") private var memoryDepth = 6.0
+ @AppStorage("emojiStyle") private var emojiStyle = "Occasional"
+ @AppStorage("avoidRepeats") private var avoidRepeats = true
+ private var wordLimit: Int { responseLength == "Very short" ? 4 : responseLength == "Short" ? 10 : responseLength == "Medium" ? 20 : 35 }
+ private func shaped(_ message: String) -> String { String(message.split(whereSeparator: { $0.isWhitespace }).prefix(wordLimit).joined(separator: " ").prefix(180)) }
  @State private var last = Date.distantPast
  @StateObject private var capture = ClipCapture()
  @State private var voiceClip = true
@@ -123,12 +129,10 @@ struct ContentView: View {
  Preview(session: camera.session).ignoresSafeArea()
  LinearGradient(colors: [.black.opacity(0.65), .clear, .black.opacity(0.85)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
  VStack(alignment: .leading, spacing: 12) {
- HStack { Text("KICK").font(.system(size: 24, weight: .black, design: .monospaced)).foregroundStyle(green); Spacer(); if !recording && !busy { Button { settings = true } label: { Image(systemName: "gearshape.fill").font(.title2) } } }
- HStack { Text(active ? "● LIVE" : "READY").font(.caption.bold()).padding(7).background(active ? Color.red : Color.black.opacity(0.8)).clipShape(RoundedRectangle(cornerRadius: 5)); Image(systemName: "eye"); Text("\(Int(viewers))"); Spacer();  }.font(.caption.bold())
+ HStack { Text("KICK").font(.system(size: 30, weight: .black, design: .monospaced)).foregroundStyle(green); Spacer(); Text("Practice").font(.caption2); Image(systemName: "eye"); Text("\(Int(viewers))"); Text(active ? "● LIVE" : "READY").font(.caption.bold()).padding(7).background(active ? Color.red : Color.black.opacity(0.8)).clipShape(RoundedRectangle(cornerRadius: 5)); if !recording && !busy { Button { settings = true } label: { Image(systemName: "gearshape.fill").font(.title2) } } }.font(.caption.bold())
  Spacer()
- if recording || busy { Text("Private practice • generated audience").font(.caption2).padding(4).background(.black.opacity(0.8)) }
  if !camera.cameraError.isEmpty { Text(camera.cameraError).font(.caption).padding(6).background(.black) }
- ForEach(comments.suffix(wide ? 3 : 6)) { c in HStack(alignment: .top, spacing: 7) { if c.gift { Image(systemName: "gift.fill").foregroundStyle(green) }; if !c.role.isEmpty { Image(systemName: c.role == "MOD" ? "shield.fill" : "star.fill").foregroundStyle(c.role == "MOD" ? green : .yellow); Text(c.role).font(.caption2.bold()) }; Text(c.name).foregroundStyle(green).bold(); Text(c.message).foregroundStyle(c.gift ? green : .white) }.font(wide ? .caption : .subheadline).lineLimit(wide ? 2 : 3).frame(maxWidth: wide ? geometry.size.width * 0.52 : geometry.size.width, alignment: .leading).padding(5).background(.black.opacity(0.55)).clipShape(RoundedRectangle(cornerRadius: 5)) }
+ ForEach(comments.suffix(wide ? 3 : 6)) { c in HStack(alignment: .top, spacing: 7) { if c.gift { Image(systemName: "gift.fill").foregroundStyle(green) }; if !c.role.isEmpty { Image(systemName: c.role == "MOD" ? "shield.fill" : "star.fill").foregroundStyle(c.role == "MOD" ? green : .yellow); Text(c.role).font(.caption2.bold()) }; Text(c.name).foregroundStyle(green).bold(); Text(c.message).foregroundStyle(c.gift ? green : .white) }.font(.system(size: wide ? 10 : 13)).lineLimit(wide ? 2 : 3).frame(maxWidth: wide ? geometry.size.width * 0.52 : geometry.size.width, alignment: .leading).padding(5).background(.black.opacity(0.55)).clipShape(RoundedRectangle(cornerRadius: 5)) }
  HStack { Spacer();  if !busy { Button { camera.flip() } label: { Image(systemName: "camera.rotate").font(.title2) }; Button { toggle() } label: { Label(recording ? "Stop & save" : "Start", systemImage: recording ? "stop.circle.fill" : "record.circle").font(.headline).padding(12).background(recording ? Color.red : green).foregroundStyle(.black).clipShape(Capsule()) }.disabled(busy); Button { active.toggle(); if active { last = .distantPast } } label: { Image(systemName: active ? "pause.fill" : "play.fill").font(.title2) }.disabled(recording || busy) } }
  }.padding(wide ? 8 : 16).foregroundStyle(.white)
  }
@@ -147,7 +151,11 @@ struct ContentView: View {
  Text("Comments per minute: \(Int(60 / interval))"); Slider(value: $interval, in: 0.6...60, step: 0.2)
  Picker("Personality", selection: $personality) { ForEach(["Mixed", "Supportive", "Funny", "Curious"], id: \.self) { Text($0) } }
  TextField("Conversation topic", text: $topic)
+ Picker("Response length", selection: $responseLength) { ForEach(["Very short", "Short", "Medium", "Long"], id: \.self) { Text($0) } }
+ Picker("Emoji frequency", selection: $emojiStyle) { ForEach(["None", "Occasional", "Frequent"], id: \.self) { Text($0) } }
+ Toggle("Avoid repeated comments", isOn: $avoidRepeats)
  Toggle("Remember recent chat", isOn: $memory)
+ if memory { Text("Recent messages: \(Int(memoryDepth))"); Slider(value: $memoryDepth, in: 2...20, step: 1) }
  Toggle("Moderator badges", isOn: $moderators)
  Toggle("Subscriber badges", isOn: $subscribers)
  Toggle("Simulated gifted subscriptions", isOn: $gifts)
@@ -185,14 +193,14 @@ struct ContentView: View {
  let selectedPhrase = eligible && Double.random(in: 0..<100) < phraseChance ? phrases.randomElement() : nil
  if let phrase = selectedPhrase, phraseMode != "Natural variations" { append(String(phrase.prefix(180))); return }
 
- guard let url = URL(string: endpoint), url.scheme == "https" else { append(String((selectedPhrase ?? fallback.randomElement()!).prefix(180))); return }
+ guard let url = URL(string: endpoint), url.scheme == "https" else { append(shaped(selectedPhrase ?? fallback.randomElement()!)); return }
  pending = true
  Task { @MainActor in
  defer { pending = false }
  var request = URLRequest(url: url); request.httpMethod = "POST"; request.timeoutInterval = 10; request.setValue("application/json", forHTTPHeaderField: "Content-Type")
  request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
- request.httpBody = try? JSONSerialization.data(withJSONObject: ["topic": topic, "recent": memory ? comments.suffix(6).map { $0.message } : [], "personality": personality, "scene": scene, "speech": contextual ? speechContext : "", "phrase": selectedPhrase ?? "", "names": recognizedNames])
- do { let (data, response) = try await URLSession.shared.data(for: request); guard (response as? HTTPURLResponse)?.statusCode == 200, let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any], let message = obj["comment"] as? String else { throw URLError(.badServerResponse) }; if active { append(String(message.prefix(180))) } } catch { if active { append(String((selectedPhrase ?? fallback.randomElement()!).prefix(180))) } }
+ request.httpBody = try? JSONSerialization.data(withJSONObject: ["topic": topic, "recent": memory ? comments.suffix(Int(memoryDepth)).map { $0.message } : [], "personality": personality, "scene": scene, "speech": contextual ? speechContext : "", "phrase": selectedPhrase ?? "", "names": recognizedNames, "response_length": responseLength, "emoji_style": emojiStyle, "avoid_repeats": avoidRepeats])
+ do { let (data, response) = try await URLSession.shared.data(for: request); guard (response as? HTTPURLResponse)?.statusCode == 200, let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any], let message = obj["comment"] as? String else { throw URLError(.badServerResponse) }; if active { let text = shaped(message); if !avoidRepeats || !comments.suffix(6).contains(where: { $0.message == text }) { append(text) } } } catch { if active { append(shaped(selectedPhrase ?? fallback.randomElement()!)) } }
  }
  }
  private func toggle() {
